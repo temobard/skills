@@ -1,186 +1,190 @@
 ---
 name: tactician-research
-description: Use to deeply research a codebase area before planning. Reads relevant files in depth and writes findings to .tactician/<ticket>/research.md. Run this before /tactician:plan.
+description: Researches a codebase area before planning and writes a bounded, evidence-based Tactician v2 research artifact.
 metadata:
-  argument-hint: <ticket-number> [area-or-description]
+  argument-hint: <AA-ticket-short-slug> [area-or-description]
 ---
 
-# Tactician: Research Phase
+# Tactician: Research v2
 
-Deeply read the relevant codebase area and produce a written research artifact before any planning or implementation happens. Surface-level reading is not acceptable — every file must be read completely, not just at the signature level.
+Research the current behavior, affected contracts, risks, and tests before planning. Be thorough where decisions depend on evidence, but do not recursively read unrelated code.
 
-## Use this skill when
+## Use when
 
-- Starting work on a new feature, bug fix, chore, or refactor
-- You need to understand an unfamiliar part of the codebase before planning
-- You want a written record of how a system works before changing it
+- Starting a non-trivial feature, bug fix, chore, or refactor
+- The affected code or behavior is not already documented in a reviewed v2 research artifact
 
-## Do not use this skill when
+Do not use for trivial work whose relevant code and constraints are already fully understood.
 
-- The task is trivial and the relevant code is already fully understood
-- You are resuming work and research already exists in `.tactician/<ticket>/research.md`
+## Artifact contract
 
----
+Every research artifact uses the template below and declares `**Tactician Version:** 2`. Research writes `research_draft`, `research_reviewed`, or `blocked`; later lifecycle owners may transition it to `abandoned` or `archived`. V1 or unversioned research is not valid v2 input. Never infer missing metadata.
 
 ## Pre-flight
 
-**Ticket format convention:**
-Use `AA-XXXX-short-slug` as the ticket identifier throughout (e.g. `AA-1234-my-feature`).
-This becomes the folder name (`.tactician/AA-1234-my-feature/`) and the value in the index `Ticket` column and the `**Ticket:**` field inside documents.
+1. Parse and validate the ticket using:
+   ```regex
+   ^AA-[0-9]+-[a-z0-9]+(?:-[a-z0-9]+)*$
+   ```
+   Reject path separators, `..`, absolute paths, whitespace, and option-like values.
+2. Require canonical `.tactician/` to be a real non-symlink directory inside the workspace. Create the ticket directory only under that parent, then require it to be a real non-symlink directory whose canonical parent is exactly canonical `.tactician/` before writing.
+3. Read repository instructions and available ticket context first. Use repository-provided ticket tooling when available.
+4. Record the current branch, short commit SHA, and whether the worktree has relevant changes.
+5. If `plan.md` exists, first require it to be a regular non-symlink file directly inside the validated ticket directory, then inspect it before refreshing research:
+   - `plan_draft`: research may be refreshed; keep the index at `plan_draft`.
+   - `planned` or `blocked`: require an explicit replanning transition in `/tactician:plan` before refresh.
+   - `in_progress`, `done`, `abandoned`, or `archived`: refuse refresh for this ticket.
+6. Before reading or replacing `research.md`, require it (when present) to be a regular non-symlink file directly inside the validated ticket directory.
+7. If `research.md` exists:
+   - Valid v2 `research_draft`: refresh directly when the invocation clearly requests the same scope; ask only when scope or intent differs materially.
+   - `research_reviewed`: refresh only when relevant drift or new evidence exists; otherwise report that no refresh is needed.
+   - V1 or unversioned: require explicit confirmation to replace it with v2; never append or consume it silently.
 
-1. Parse `<ticket>` from the argument. If not provided, ask:
-   > "What is the ticket number and a short slug? (e.g. AA-1234-my-feature)"
+## Clarify only missing information
 
-2. Check if `.tactician/<ticket>/research.md` already exists.
-   - If it does, ask: "Research already exists for `<ticket>`. Overwrite it, or append to it?"
+Infer scope and constraints from the invocation, ticket, repository instructions, and existing artifacts. Present a concise summary of what is understood. Ask one batched question only for unresolved blockers. Do not mechanically ask a fixed questionnaire.
 
-3. Create `.tactician/<ticket>/` directory if it does not exist.
+## Research boundary
 
----
+### Read completely
 
-## Information Gathering
+- Files likely to change
+- Tests defining their behavior
+- Critical entry points and the end-to-end affected path
+- Direct dependencies that control relevant behavior
+- Repository architecture or policy documents governing the area
 
-Ask these questions **one at a time**. Maximum 3 questions. Do not ask all at once.
+### Inspect selectively
 
-**Q1 — Research scope** (confirm if provided as argument):
-> "What area, feature, or module should be researched? Be as specific as possible — name files, classes, or flows if you know them."
+- Callers needed to assess compatibility
+- Shared abstractions and adjacent implementations used as patterns
+- Transitive dependencies only when they affect a planned decision
 
-**Q2 — Known context:**
-> "Are there any known bugs, constraints, related tickets, or things to watch out for?"
+Use structural search or dependency tools to map breadth before opening distant files. Do not follow every caller and callee recursively.
 
-**Q3 — Focus areas** (skippable — press enter to skip):
-> "Any specific files, classes, ViewModels, repositories, or flows to prioritize?"
+Research is sufficient when all of these are known:
 
----
+1. Current behavior and data flow
+2. Affected contracts, files, and likely blast radius
+3. Existing conventions and protected repository boundaries
+4. Tests that preserve current behavior and tests likely to change
+5. Material risks and edge cases
+6. Blocking decisions still requiring input
 
-## Deep Read Directive
+If a critical file cannot be read or the scope is too broad to answer these, set status to `blocked`. Non-critical omissions may remain with explicit limitations and reduced confidence.
 
-Read the relevant codebase area with the following explicit requirements:
+## Write `research.md`
 
-- **Read every file completely** — not just class/function signatures
-- **Follow all call chains** — trace how data flows from UI → ViewModel → UseCase → Repository → DataSource
-- **Look for hidden dependencies** — caching layers, shared utilities, extension functions, existing abstractions that must be respected
-- **Read tests** — they reveal intended behavior and edge cases
-- **Read related files** — if researching feature X, also read anything feature X calls or is called by
-- **Do not summarize prematurely** — finish reading before forming conclusions
-
-As you read, note:
-- What each component does and why
-- Patterns and conventions used in this area of the codebase
-- Things that are easy to break or overlook
-- Any duplication or abstraction that already solves part of the problem
-- Open questions that need answers before planning
-
----
-
-## Output: research.md
-
-Write findings to `.tactician/<ticket>/research.md` using this structure:
+Create or replace `.tactician/<ticket>/research.md` with this structure:
 
 ```markdown
-# Research: <descriptive title>
+# Research: <title>
 
-**Ticket:** <ticket-number>
+**Tactician Version:** 2
+**Ticket:** <ticket>
 **Date:** <YYYY-MM-DD>
-**Status:** Draft
+**Status:** research_draft
+**Branch:** <branch>
+**Base Commit:** <short-sha>
+**Worktree:** clean | relevant changes present
 
----
+## Objective
 
-## Overview
+<What must be understood and why.>
 
-1-3 paragraphs describing what this area of the codebase does, its purpose,
-and how it fits into the broader system.
+## Current Behavior
 
-## Key Components
+<Concise explanation of the affected flow and observable behavior.>
 
-For each relevant class, file, or module:
+## Critical Flow
 
-### `ClassName` (`path/to/file.kt`)
-- What it does
-- Responsibilities
-- Important methods or properties
-- Dependencies it has
+1. <Trigger and entry point>
+2. <State or data transformation>
+3. <Dependency interaction>
+4. <Result and side effects>
 
-## Data Flow
+## Key Evidence
 
-Step-by-step description of how data moves through this area.
-Include: triggers, transformations, state changes, and side effects.
+| Path / Symbol | Evidence | Why It Matters |
+|---------------|----------|----------------|
+| `path/File.kt` | <observed behavior> | <decision or risk supported> |
 
-Example:
-1. User taps X → `ViewModel.onXClicked()`
-2. ViewModel calls `UseCase.execute()`
-3. UseCase fetches from `Repository`
-4. Repository checks cache in `LocalDataSource` first
-5. On cache miss, fetches from `RemoteDataSource`
-6. Result mapped to domain model and emitted as `StateFlow`
+## Constraints and Conventions
 
-## Existing Patterns & Conventions
+- <Repository rule or established pattern>
 
-- Naming conventions observed in this area
-- Architectural patterns in use (e.g. MVI, StateFlow, sealed classes)
-- Error handling patterns
-- Testing patterns
+## Test Landscape
 
-## Potential Gotchas
+- Existing coverage: <tests and behavior>
+- Missing risk coverage: <behavior requiring tests>
 
-- Things that are easy to break
-- Non-obvious dependencies
-- Edge cases already handled that must be preserved
-- Anything that surprised you during research
+## Risks and Gotchas
+
+- <Concrete risk with evidence>
+
+## Coverage
+
+### Read Completely
+- `path/File.kt`
+
+### Inspected Selectively
+- `path/File.kt` — <what was inspected>
+
+### Not Inspected
+- <area and reason, or `None known`>
+
+### Blocking Gaps
+- <gap, or `None`>
 
 ## Open Questions
 
-- Unanswered questions that should be resolved before planning
-- Ambiguities in the current implementation
-- Decisions that need input from the team
+### Blocking
+- <question, or `None`>
 
----
+### Non-blocking
+- <question or deferred consideration, or `None`>
 
-_Generated by /tactician:research. Review and correct before running /tactician:plan._
+## Confidence
+
+High | Medium | Low — <reason>
 ```
 
----
+Keep the artifact decision-focused. Do not duplicate entire source files, enumerate irrelevant methods, or include speculative findings without evidence.
 
-## Update Index
+If blocking gaps prevent planning, set `**Status:** blocked` instead of `research_draft`.
 
-Create or update `.tactician/index.md`:
+## Update index
 
-- If file does not exist, create it with this structure:
-  ```markdown
-  # Tactician Index
+Ensure `.tactician/index.md` exists, then add or update exactly one row:
 
-  | Ticket | Title | Status | Updated |
-  |--------|-------|--------|---------|
-  ```
-
-- Add or update the row for this ticket:
-  ```
-  | AA-XXXX-short-slug | <descriptive title> | research | <YYYY-MM-DD> |
-  ```
-
-- If a row for this ticket already exists, update it in place.
-
----
-
-## Completion Message
-
-```
-Research complete.
-
-Ticket:   AA-XXXX-short-slug
-Output:   .tactician/AA-XXXX-short-slug/research.md
-
-Review the research document in your editor.
-Correct any misunderstandings before proceeding.
-
-When ready, run:
-  /tactician:plan <ticket>
+```markdown
+| Ticket | Title | Status | Updated |
+|--------|-------|--------|---------|
+| <ticket> | <title> | research_draft | <YYYY-MM-DD> |
 ```
 
----
+Use `blocked` when research is blocked. If no plan exists, the index must match the research status. If a `plan_draft` exists, keep the index at `plan_draft`; the plan is authoritative once created. Reconcile any other disagreement before reporting completion.
 
-## Error Handling
+## Completion
 
-- If a file cannot be read due to permissions or size: note it in the Open Questions section, do not halt
-- If the codebase area is very large: prioritize the most relevant entry points and note what was skipped in Open Questions
-- If `.tactician/` cannot be created: report the error and halt
+Return only:
+
+For `research_draft`:
+
+```text
+Research written: .tactician/<ticket>/research.md
+Status: research_draft
+Coverage: <N fully read>, <M selectively inspected>
+Blocking questions: <N>
+Next: review the artifact, then run /tactician:plan <ticket>; planning must resolve blockers before approval
+```
+
+For `blocked`:
+
+```text
+Research blocked: .tactician/<ticket>/research.md
+Blocking gaps/questions: <N>
+Next: resolve the listed blockers; do not plan yet.
+```
+
+Do not claim research is complete when blocking gaps remain.
